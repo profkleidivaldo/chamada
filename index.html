@@ -1,0 +1,437 @@
+<!DOCTYPE html>
+<html lang="en">
+
+  <head>
+    <meta charset="UTF-8">
+    <title>Chamada escolar 2.0</title>
+    
+
+  </head>
+    
+  <body>
+  <!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Controle de Frequência Escolar</title>
+  <script src="https://cdn.sheetjs.com/xlsx-latest/package/dist/xlsx.full.min.js"></script>
+  <style>
+    @page { size: landscape; margin: 20mm; }
+
+    body {
+      font-family: "Segoe UI", sans-serif;
+      background-color: #fff;
+      margin: 0;
+      padding: 20px;
+    }
+
+    .cabecalho, .info {
+      margin-bottom: 15px;
+    }
+
+    .cabecalho {
+      text-align: center;
+      border-bottom: 2px solid #000;
+      padding-bottom: 10px;
+    }
+
+    .cabecalho h2, .cabecalho h3, .cabecalho p {
+      margin: 4px 0;
+    }
+
+    .info {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 20px;
+      font-size: 14px;
+    }
+
+    .editable {
+      border: 1px dashed #ccc;
+      padding: 2px 4px;
+      min-width: 50px;
+    }
+
+    .seletor {
+      margin-bottom: 20px;
+    }
+
+    .tabela-container {
+      overflow-x: auto;
+      border: 1px solid #ccc;
+    }
+
+    table {
+      border-collapse: collapse;
+      width: max-content;
+      min-width: 100%;
+    }
+
+    th, td {
+      border: 1px solid #ccc;
+      padding: 6px;
+      text-align: center;
+      font-size: 13px;
+      background-color: white;
+    }
+
+    th {
+      background-color: #f0f0f0;
+      position: sticky;
+      top: 0;
+      z-index: 2;
+    }
+
+    td.weekend {
+      background-color: #ffe4e1;
+      color: #333;
+      font-weight: bold;
+    }
+
+    td:first-child, th:first-child {
+      position: sticky;
+      left: 0;
+      background-color: #f7f7f7;
+      z-index: 1;
+      font-weight: bold;
+    }
+
+    .presence-checkbox {
+      transform: scale(1.2);
+    }
+
+    .btn-container {
+      text-align: left;
+      margin-top: 20px;
+    }
+
+    button, select, input[type="file"], textarea {
+      padding: 8px 16px;
+      margin: 5px;
+      font-size: 14px;
+      border: 1px solid #ccc;
+      border-radius: 4px;
+    }
+
+    button {
+      background-color: #1976d2;
+      color: white;
+      cursor: pointer;
+    }
+
+    button:hover {
+      background-color: #1565c0;
+    }
+
+    textarea {
+      width: 100%;
+      height: 150px;
+      font-family: monospace;
+    }
+
+    .edit-form {
+      margin-bottom: 20px;
+      border: 1px solid #ccc;
+      padding: 10px;
+    }
+
+    .edit-form h3 {
+      margin-top: 0;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="edit-form">
+    <h3>🔧 Personalize os dados</h3>
+    <label>Escola: <input id="escola" type="text"></label><br>
+    <label>Professor: <input id="professor" type="text"></label><br>
+    <label>Turma: <input id="turma" type="text"></label>
+    <label>Turno: <input id="turno" type="text"></label>
+    <label>Ano: <input id="anoInput" type="number" min="2025" max="2099"></label><br><br>
+    <label>Lista de Alunos (um por linha):</label><br>
+    <textarea id="listaAlunos"></textarea><br>
+    <button onclick="salvarConfiguracoes()">✅ Aplicar Configurações</button>
+  </div>
+
+  <div class="cabecalho">
+    <h2>Prefeitura de Ji-Paraná</h2>
+    <h3>Secretaria Municipal de Educação</h3>
+    <p><strong id="nomeEscola">C.M.E.I.E.F. Professora Maria Antônia</strong></p>
+    
+  </div>
+
+  <div class="info">
+    <div><strong>Professor:</strong> <span id="nomeProfessor" class="editable">Kleidivaldo de Souza</span></div>
+    <div><strong>Turma:</strong> <span id="nomeTurma" class="editable">5º C</span></div>
+    <div><strong>Turno:</strong> <span id="nomeTurno" class="editable">Vespertino</span></div>
+    <div><strong>Ano:</strong> <span id="anoTexto" class="editable">2025</span></div>
+    <div><strong>Mês:</strong> <span id="mesTexto">Janeiro</span></div>
+  </div>
+
+  <div class="seletor">
+    <label for="mes">Selecione o mês e o ano: </label>
+    <select id="mes"></select>
+    <select id="ano"></select>
+  </div>
+
+  <div class="tabela-container">
+    <table id="frequencia">
+      <thead><tr><th>Aluno</th></tr></thead>
+      <tbody id="tabela-alunos"></tbody>
+    </table>
+  </div>
+
+  <div class="btn-container">
+  <button onclick="exportarJSON()">📥 Exportar JSON</button>
+  <label for="importar-json" style="background-color: #4CAF50; color: white; cursor: pointer;">📤 Importar JSON</label>
+  <input type="file" id="importar-json" accept=".json" style="display: none;" onchange="importarJSON(this)">
+  <button onclick="exportarTodosMeses()">📄 Exportar Excel</button>
+  <button onclick="limparDados()" style="background-color: #d32f2f;">🗑️ Limpar Dados</button>
+</div>
+
+  <script>
+    let alunos = [];
+
+    const mesesNomes = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho",
+                        "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
+
+    const cabecalho = document.querySelector("thead tr");
+    const corpo = document.getElementById("tabela-alunos");
+    const selectMes = document.getElementById("mes");
+    const selectAno = document.getElementById("ano");
+    const spanMes = document.getElementById("mesTexto");
+    const spanAno = document.getElementById("anoTexto");
+
+    const anoAtual = 2025;
+
+    for (let m = 0; m < 12; m++) {
+      const opt = document.createElement("option");
+      opt.value = m;
+      opt.textContent = mesesNomes[m];
+      if (m === 0) opt.selected = true;
+      selectMes.appendChild(opt);
+    }
+
+    for (let a = anoAtual; a <= anoAtual + 3; a++) {
+      const opt = document.createElement("option");
+      opt.value = a;
+      opt.textContent = a;
+      if (a === anoAtual) opt.selected = true;
+      selectAno.appendChild(opt);
+    }
+
+    selectMes.addEventListener("change", atualizarTabela);
+    selectAno.addEventListener("change", atualizarTabela);
+
+    function salvarConfiguracoes() {
+      localStorage.setItem("frequencia_escola", document.getElementById("escola").value);
+      localStorage.setItem("frequencia_professor", document.getElementById("professor").value);
+      localStorage.setItem("frequencia_turma", document.getElementById("turma").value);
+      localStorage.setItem("frequencia_turno", document.getElementById("turno").value);
+      localStorage.setItem("frequencia_ano", document.getElementById("anoInput").value);
+      localStorage.setItem("frequencia_alunos", document.getElementById("listaAlunos").value);
+      carregarConfiguracoes();
+      atualizarTabela();
+    }
+
+    function carregarConfiguracoes() {
+      document.getElementById("nomeEscola").textContent = localStorage.getItem("frequencia_escola") || "C.M.E.I.E.F. Professora Maria Antônia";
+      document.getElementById("nomeProfessor").textContent = localStorage.getItem("frequencia_professor") || "Kleidivaldo de Souza";
+      document.getElementById("nomeTurma").textContent = localStorage.getItem("frequencia_turma") || "5º C";
+      document.getElementById("nomeTurno").textContent = localStorage.getItem("frequencia_turno") || "Vespertino";
+      document.getElementById("anoTexto").textContent = localStorage.getItem("frequencia_ano") || "2025";
+
+      document.getElementById("escola").value = localStorage.getItem("frequencia_escola") || "";
+      document.getElementById("professor").value = localStorage.getItem("frequencia_professor") || "";
+      document.getElementById("turma").value = localStorage.getItem("frequencia_turma") || "";
+      document.getElementById("turno").value = localStorage.getItem("frequencia_turno") || "";
+      document.getElementById("anoInput").value = localStorage.getItem("frequencia_ano") || "2025";
+      document.getElementById("listaAlunos").value = localStorage.getItem("frequencia_alunos") || "";
+
+      alunos = document.getElementById("listaAlunos").value
+        .split("\n")
+        .map(nome => nome.trim())
+        .filter(nome => nome.length > 0);
+    }
+
+    function atualizarTabela() {
+      const mes = parseInt(selectMes.value);
+      const ano = parseInt(selectAno.value);
+      spanMes.textContent = mesesNomes[mes];
+      spanAno.textContent = ano;
+
+      const totalDias = new Date(ano, mes + 1, 0).getDate();
+      cabecalho.innerHTML = "<th>Aluno</th>";
+      for (let dia = 1; dia <= totalDias; dia++) {
+        const th = document.createElement("th");
+        const data = new Date(ano, mes, dia);
+        th.textContent = dia;
+        if (data.getDay() === 0 || data.getDay() === 6) th.classList.add("weekend");
+        cabecalho.appendChild(th);
+      }
+      cabecalho.appendChild(Object.assign(document.createElement("th"), { textContent: "Faltas" }));
+      corpo.innerHTML = "";
+
+      alunos.forEach((aluno, i) => {
+        const tr = document.createElement("tr");
+        const tdNome = document.createElement("td");
+        tdNome.textContent = aluno;
+        tr.appendChild(tdNome);
+
+        let faltas = 0;
+
+        for (let dia = 1; dia <= totalDias; dia++) {
+          const data = new Date(ano, mes, dia);
+          const td = document.createElement("td");
+          const id = `a${i}_d${dia}_m${mes}_y${ano}`;
+
+          if (data.getDay() === 0) {
+            td.className = "weekend";
+            td.textContent = "Dom";
+          } else {
+            const checkbox = document.createElement("input");
+            checkbox.type = "checkbox";
+            checkbox.className = "presence-checkbox";
+            checkbox.id = id;
+            const salvo = localStorage.getItem(id);
+            if (salvo === "true") checkbox.checked = true;
+            if (salvo === "false" && data.getDay() !== 6) faltas++;
+
+            checkbox.addEventListener("change", () => {
+              localStorage.setItem(id, checkbox.checked);
+              atualizarFaltas(i, mes, ano, totalDias);
+            });
+
+            td.appendChild(checkbox);
+            if (data.getDay() === 6) td.classList.add("weekend");
+          }
+          tr.appendChild(td);
+        }
+
+        const tdFaltas = document.createElement("td");
+        tdFaltas.id = `faltas_a${i}_m${mes}_y${ano}`;
+        tdFaltas.textContent = faltas;
+        tr.appendChild(tdFaltas);
+        corpo.appendChild(tr);
+      });
+    }
+
+    function atualizarFaltas(index, mes, ano, totalDias) {
+      let total = 0;
+      for (let dia = 1; dia <= totalDias; dia++) {
+        const data = new Date(ano, mes, dia);
+        const id = `a${index}_d${dia}_m${mes}_y${ano}`;
+        const marcado = localStorage.getItem(id);
+        if (data.getDay() === 0) continue;
+        if (data.getDay() === 6 && !marcado) continue;
+        if (marcado !== "true") total++;
+      }
+      document.getElementById(`faltas_a${index}_m${mes}_y${ano}`).textContent = total;
+    }
+
+    function exportarJSON() {
+      const dados = { frequencia: {} };
+      for (let i = 0; i < localStorage.length; i++) {
+        const chave = localStorage.key(i);
+        const valor = localStorage.getItem(chave);
+        dados.frequencia[chave] = valor;
+      }
+
+      const blob = new Blob([JSON.stringify(dados, null, 2)], { type: "application/json" });
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(blob);
+      link.download = "frequencia_backup.json";
+      link.click();
+    }
+    function limparDados() {
+  if (confirm("Tem certeza que deseja apagar todos os dados salvos?")) {
+    localStorage.clear();
+    alert("Todos os dados foram apagados!");
+    carregarConfiguracoes();
+    atualizarTabela();
+  }
+}
+
+    function importarJSON(input) {
+      const file = input.files[0];
+      if (!file) return;
+
+      const reader = new FileReader();
+      reader.onload = function (e) {
+        try {
+          const conteudo = JSON.parse(e.target.result);
+          if (conteudo.frequencia) {
+            for (const chave in conteudo.frequencia) {
+              localStorage.setItem(chave, conteudo.frequencia[chave]);
+            }
+            alert("Dados restaurados com sucesso!");
+            carregarConfiguracoes();
+            atualizarTabela();
+          } else {
+            alert("Arquivo inválido.");
+          }
+        } catch (err) {
+          alert("Erro ao importar JSON.");
+        }
+      };
+      reader.readAsText(file);
+    }
+
+      function exportarTodosMeses() {
+  const ano = parseInt(selectAno.value);
+  const wb = XLSX.utils.book_new();
+
+  for (let mes = 0; mes < 12; mes++) {
+    const totalDias = new Date(ano, mes + 1, 0).getDate();
+    const dados = [];
+    const cabecalho = ["Aluno"];
+
+    for (let dia = 1; dia <= totalDias; dia++) {
+      cabecalho.push(dia);
+    }
+    cabecalho.push("Faltas");
+
+    dados.push(cabecalho);
+
+    alunos.forEach((aluno, i) => {
+      const linha = [aluno];
+      let faltas = 0;
+      for (let dia = 1; dia <= totalDias; dia++) {
+        const data = new Date(ano, mes, dia);
+        const id = `a${i}_d${dia}_m${mes}_y${ano}`;
+        let valor = localStorage.getItem(id);
+
+        if (data.getDay() === 0) {
+          linha.push("Dom");
+        } else {
+          if (valor === "true") {
+            linha.push(".");
+          } else {
+            linha.push("F");
+            if (data.getDay() !== 6) faltas++;
+          }
+        }
+      }
+      linha.push(faltas);
+      dados.push(linha);
+    });
+
+    const ws = XLSX.utils.aoa_to_sheet(dados);
+    XLSX.utils.book_append_sheet(wb, ws, `${mesesNomes[mes]}`);
+  }
+
+  XLSX.writeFile(wb, `Frequencia_Completa_${ano}.xlsx`);
+}
+
+
+    carregarConfiguracoes();
+    atualizarTabela();
+  </script>
+</body>
+</html>
+    
+  </body>
+  
+</html>
